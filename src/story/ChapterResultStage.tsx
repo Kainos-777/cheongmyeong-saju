@@ -4,17 +4,21 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Calendar,
   Check,
   ChevronDown,
+  Compass,
   Copy,
   Download,
   Flame,
   HeartHandshake,
   Image as ImageIcon,
+  Layers,
   LockOpen,
   MapPin,
   RotateCcw,
   Share2,
+  ShieldCheck,
   Sparkles,
   UserPlus,
 } from 'lucide-react';
@@ -27,7 +31,18 @@ import {
   FourPillarsBoard,
   OhaengBalancePanel,
 } from '../components';
-import { BIRTH_CITIES, formatLongitudeKo } from '../engine';
+import {
+  getElementBorder,
+  getElementColor,
+  getElementTint,
+} from '../components/elementUtils';
+import {
+  BIRTH_CITIES,
+  ELEMENT_META,
+  computeSajuDeepAnalysis,
+  formatLongitudeKo,
+  type SajuDeepAnalysis,
+} from '../engine';
 import {
   DaewoonTimelineMotion,
   KineticTypography,
@@ -38,6 +53,7 @@ import type {
   BirthInput,
   CompatibilityResult,
   ElementKey,
+  PillarKey,
   SajuResult,
 } from '../types/saju';
 import { SeohwaDialogueCard, SeohwaPortrait } from './SeohwaVisuals';
@@ -74,6 +90,775 @@ export interface ChapterResultStageProps {
   onSelectPersonB: (id: string) => void;
   onCustomInputPersonA: (input: BirthInput) => void;
   onCustomInputPersonB: (input: BirthInput) => void;
+  onSwitchMode?: (mode: 'saju' | 'tojeong' | 'iching') => void;
+}
+
+const PILLAR_NAYEUM_LABELS: Record<PillarKey, string> = {
+  year: '년주 (年柱)',
+  month: '월주 (月柱)',
+  day: '일주 (日柱)',
+  hour: '시주 (時柱)',
+};
+
+function getMonthlyScoreTone(score: number): string {
+  if (score >= 76) return 'var(--accent-gold)';
+  if (score >= 62) return 'var(--color-wood)';
+  if (score >= 50) return 'var(--color-water)';
+  return 'var(--color-fire)';
+}
+
+interface SajuDeepAnalysisAccordionProps {
+  sajuResult: SajuResult;
+  deepAnalysis: SajuDeepAnalysis;
+  pillarOrder: 'traditional' | 'modern';
+  open: boolean;
+  onToggle: () => void;
+  onSwitchMode?: (mode: 'saju' | 'tojeong' | 'iching') => void;
+  onStopVoice: () => void;
+  onPlayTap: () => void;
+}
+
+function SajuDeepAnalysisAccordion({
+  sajuResult,
+  deepAnalysis,
+  pillarOrder,
+  open,
+  onToggle,
+  onSwitchMode,
+  onStopVoice,
+  onPlayTap,
+}: SajuDeepAnalysisAccordionProps) {
+  const orderedPillarKeys: PillarKey[] =
+    pillarOrder === 'traditional'
+      ? ['hour', 'day', 'month', 'year']
+      : ['year', 'month', 'day', 'hour'];
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
+  const suppMeta = ELEMENT_META[deepAnalysis.johu.supplementElement];
+
+  return (
+    <section
+      aria-label="정통 명리 심층 감명"
+      className="apple-card overflow-hidden"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex min-h-[54px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors sm:px-5"
+        style={{ color: 'var(--text-primary)' }}
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Layers
+              className="h-4 w-4 shrink-0"
+              style={{ color: 'var(--accent-gold)' }}
+              aria-hidden="true"
+            />
+            <span className="text-xs font-bold sm:text-sm">
+              정통 명리 심층 감명 · 납음오행 · 공망 · 조후 · 12개월 월운
+            </span>
+          </div>
+          <p
+            className="truncate text-[11px] font-medium"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            납음 {deepAnalysis.pillarNayeum.day.nameKo}(
+            {deepAnalysis.pillarNayeum.day.hanja}) ·{' '}
+            {deepAnalysis.gongmang.xunName} 공망{' '}
+            {deepAnalysis.gongmang.branches.join('·')} ·{' '}
+            {deepAnalysis.johu.seasonLabel}
+          </p>
+        </div>
+
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+            open ? 'rotate-180' : ''
+          }`}
+          style={{ color: 'var(--text-muted)' }}
+          aria-hidden="true"
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.24 }}
+            className="overflow-hidden border-t"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="space-y-5 p-4 sm:p-5">
+              {/* Executive Summary */}
+              <div
+                className="rounded-2xl border p-4"
+                style={{
+                  backgroundColor: 'var(--accent-gold-soft)',
+                  borderColor:
+                    'color-mix(in srgb, var(--accent-gold) 36%, transparent)',
+                }}
+              >
+                <div
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-bold"
+                  style={{ color: 'var(--accent-gold)' }}
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>정통 명리 종합 감명</span>
+                </div>
+                <p
+                  className="text-xs leading-relaxed sm:text-sm"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {deepAnalysis.executiveSummary}
+                </p>
+              </div>
+
+              {/* 4-Pillar Nayeum Grid */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4
+                    className="text-xs font-bold sm:text-sm"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    사주 4기둥 납음오행 (納音五行)
+                  </h4>
+                  <span
+                    className="text-[11px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {pillarOrder === 'traditional'
+                      ? '시→일→월→년 전통 배열'
+                      : '년→월→일→시 현대 배열'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {orderedPillarKeys.map((key) => {
+                    const nayeum = deepAnalysis.pillarNayeum[key];
+                    const labelKo = PILLAR_NAYEUM_LABELS[key];
+                    const isDay = key === 'day';
+
+                    if (!nayeum) {
+                      return (
+                        <div
+                          key={key}
+                          className="rounded-2xl border p-3.5"
+                          style={{
+                            backgroundColor: 'var(--surface-1)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span
+                              className="text-[11px] font-bold"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {labelKo}
+                            </span>
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--surface-2)',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              시간 미상
+                            </span>
+                          </div>
+                          <div
+                            className="mt-2 font-serif-kr text-sm font-bold"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            미상 (時未詳)
+                          </div>
+                          <p
+                            className="mt-1 text-[11px] leading-relaxed"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            출생 시각을 입력하면 시주의 납음오행이 함께
+                            산출됩니다.
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    const elMeta = ELEMENT_META[nayeum.element];
+                    const elColor = getElementColor(nayeum.element);
+                    return (
+                      <div
+                        key={key}
+                        className="rounded-2xl border p-3.5"
+                        style={{
+                          backgroundColor: 'var(--surface-1)',
+                          borderColor: isDay
+                            ? 'color-mix(in srgb, var(--accent-gold) 45%, transparent)'
+                            : 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className="text-[11px] font-bold"
+                            style={{
+                              color: isDay
+                                ? 'var(--accent-gold)'
+                                : 'var(--text-secondary)',
+                            }}
+                          >
+                            {labelKo}
+                          </span>
+                          <span
+                            className="rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: getElementTint(
+                                nayeum.element,
+                                14,
+                              ),
+                              borderColor: getElementBorder(
+                                nayeum.element,
+                                34,
+                              ),
+                              color: elColor,
+                            }}
+                          >
+                            {elMeta.labelKo}({elMeta.labelHanja})
+                          </span>
+                        </div>
+                        <div
+                          className="mt-1.5 font-serif-kr text-sm font-bold"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {nayeum.nameKo}{' '}
+                          <span
+                            className="text-xs font-medium"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            ({nayeum.hanja})
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[11px] font-medium"
+                          style={{ color: 'var(--accent-gold)' }}
+                        >
+                          {nayeum.metaphor}
+                        </p>
+                        <p
+                          className="mt-1 text-[11px] leading-relaxed"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {nayeum.trait}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Gongmang & Johu Grid */}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {/* Gongmang Card */}
+                <div
+                  className="space-y-3 rounded-2xl border p-4"
+                  style={{
+                    backgroundColor: 'var(--surface-1)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4
+                      className="text-xs font-bold sm:text-sm"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      육갑순 공망 분석 (空亡)
+                    </h4>
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                      style={{
+                        backgroundColor: 'var(--accent-gold-soft)',
+                        color: 'var(--accent-gold)',
+                      }}
+                    >
+                      {deepAnalysis.gongmang.xunName} ·{' '}
+                      {deepAnalysis.gongmang.branches.join('·')}(
+                      {deepAnalysis.gongmang.branchHanja.join('·')})
+                    </span>
+                  </div>
+
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {deepAnalysis.gongmang.summary}
+                  </p>
+
+                  {deepAnalysis.gongmang.affectedDetails.length > 0 && (
+                    <div className="space-y-2">
+                      {deepAnalysis.gongmang.affectedDetails.map((detail) => (
+                        <div
+                          key={detail.pillar}
+                          className="rounded-xl border p-2.5"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                            <span
+                              className="text-[11px] font-bold"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {detail.pillarLabel} · {detail.branchHangul}(
+                              {detail.branchHanja})
+                            </span>
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                              style={{
+                                backgroundColor: detail.isRelievedByInteraction
+                                  ? getElementTint('wood', 15)
+                                  : 'var(--accent-gold-soft)',
+                                color: detail.isRelievedByInteraction
+                                  ? 'var(--color-wood)'
+                                  : 'var(--accent-gold)',
+                              }}
+                            >
+                              {detail.isRelievedByInteraction
+                                ? '합·충 해공(解空)'
+                                : '원국 공망'}
+                            </span>
+                          </div>
+                          <p
+                            className="text-[11px] leading-relaxed"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {detail.interpretation}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <p
+                    className="rounded-xl border p-2.5 text-[11px] leading-relaxed"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    {deepAnalysis.gongmang.modernAdvice}
+                  </p>
+                </div>
+
+                {/* Johu Card */}
+                <div
+                  className="space-y-3 rounded-2xl border p-4"
+                  style={{
+                    backgroundColor: 'var(--surface-1)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4
+                      className="text-xs font-bold sm:text-sm"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      계절 조후 (調候 · 한난조습)
+                    </h4>
+                    <span
+                      className="rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+                      style={{
+                        backgroundColor: getElementTint(
+                          deepAnalysis.johu.supplementElement,
+                          14,
+                        ),
+                        borderColor: getElementBorder(
+                          deepAnalysis.johu.supplementElement,
+                          34,
+                        ),
+                        color: getElementColor(
+                          deepAnalysis.johu.supplementElement,
+                        ),
+                      }}
+                    >
+                      보완 {suppMeta.labelKo}({suppMeta.labelHanja})
+                    </span>
+                  </div>
+
+                  <div
+                    className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--surface-2)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {deepAnalysis.johu.seasonLabel}
+                  </div>
+
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {deepAnalysis.johu.climateSummary}
+                  </p>
+
+                  <div
+                    className="rounded-xl border p-3 text-[11px] leading-relaxed sm:text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <strong style={{ color: 'var(--accent-gold)' }}>
+                      조후 밸런스 팁:
+                    </strong>{' '}
+                    {deepAnalysis.johu.balancingHint}
+                  </div>
+                </div>
+              </div>
+
+              {/* Ten-God Structural Synthesis & Shensha */}
+              <div
+                className="space-y-3.5 rounded-2xl border p-4"
+                style={{
+                  backgroundColor: 'var(--surface-1)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4
+                    className="flex items-center gap-1.5 text-xs font-bold sm:text-sm"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <ShieldCheck
+                      className="h-4 w-4"
+                      style={{ color: 'var(--accent-gold)' }}
+                      aria-hidden="true"
+                    />
+                    십성 구조 · 신살 종합
+                  </h4>
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--accent-gold-soft)',
+                      color: 'var(--accent-gold)',
+                    }}
+                  >
+                    주력 {deepAnalysis.structuralSynthesis.dominantTenGodGroup}{' '}
+                    · 보조{' '}
+                    {deepAnalysis.structuralSynthesis.secondaryTenGodGroup}
+                  </span>
+                </div>
+
+                <p
+                  className="text-xs leading-relaxed sm:text-sm"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {deepAnalysis.structuralSynthesis.structuralHeadline}
+                </p>
+
+                {/* 5 Ten-God Group Bars */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                  {deepAnalysis.structuralSynthesis.tenGodGroupScores.map(
+                    (score) => (
+                      <div
+                        key={score.group}
+                        className="rounded-xl border p-2.5"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderColor:
+                            score.group ===
+                            deepAnalysis.structuralSynthesis
+                              .dominantTenGodGroup
+                              ? 'color-mix(in srgb, var(--accent-gold) 44%, transparent)'
+                              : 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[11px]">
+                          <span
+                            className="font-bold"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {score.group}{' '}
+                            <span style={{ color: 'var(--text-muted)' }}>
+                              {score.labelHanja}
+                            </span>
+                          </span>
+                          <span
+                            className="tabular-nums font-bold"
+                            style={{ color: 'var(--accent-gold)' }}
+                          >
+                            {score.percentage}%
+                          </span>
+                        </div>
+                        <div
+                          className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: 'var(--surface-2)' }}
+                        >
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.max(4, Math.min(100, score.percentage))}%`,
+                              backgroundColor: 'var(--accent-gold)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ),
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div
+                    className="rounded-xl border p-3"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div
+                      className="mb-1 text-[11px] font-bold"
+                      style={{ color: 'var(--accent-gold)' }}
+                    >
+                      커리어 · 실행 전략
+                    </div>
+                    <p
+                      className="text-xs leading-relaxed"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {deepAnalysis.structuralSynthesis.careerAdvice}
+                    </p>
+                  </div>
+                  <div
+                    className="rounded-xl border p-3"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div
+                      className="mb-1 text-[11px] font-bold"
+                      style={{ color: 'var(--accent-gold)' }}
+                    >
+                      일상 리듬 · 보완 처방
+                    </div>
+                    <p
+                      className="text-xs leading-relaxed"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {deepAnalysis.structuralSynthesis.lifestyleAdvice}
+                    </p>
+                  </div>
+                </div>
+
+                <p
+                  className="text-xs leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {deepAnalysis.structuralSynthesis.shenshaSummary}
+                </p>
+
+                {deepAnalysis.structuralSynthesis.topShensha.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {deepAnalysis.structuralSynthesis.topShensha.map((item) => (
+                      <div
+                        key={item.name}
+                        className="rounded-xl border p-2.5"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <span
+                            className="text-xs font-bold"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {item.name} ({item.hanja})
+                          </span>
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--accent-gold-soft)',
+                              color: 'var(--accent-gold)',
+                            }}
+                          >
+                            {item.category}
+                          </span>
+                        </div>
+                        <p
+                          className="text-[11px] leading-relaxed"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {item.modernMeaning}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 12-Month Monthly Fortune Bar Strip */}
+              <div
+                className="space-y-3 rounded-2xl border p-4"
+                style={{
+                  backgroundColor: 'var(--surface-1)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4
+                    className="flex items-center gap-1.5 text-xs font-bold sm:text-sm"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <Calendar
+                      className="h-4 w-4"
+                      style={{ color: 'var(--accent-gold)' }}
+                      aria-hidden="true"
+                    />
+                    {currentYear}년 12개월 월운 흐름 (月運)
+                  </h4>
+                  <span
+                    className="text-[11px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    이번 달({currentMonth}월) 강조 표시
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+                  {sajuResult.monthly.map((m) => {
+                    const isCurrent = m.month === currentMonth;
+                    const barColor = getMonthlyScoreTone(m.score);
+                    const barHeightPct = Math.max(
+                      18,
+                      Math.min(100, Math.round(m.score)),
+                    );
+
+                    return (
+                      <div
+                        key={m.month}
+                        className="flex flex-col items-center justify-between rounded-xl border px-1.5 py-2 text-center"
+                        style={{
+                          backgroundColor: isCurrent
+                            ? 'var(--accent-gold-soft)'
+                            : 'var(--bg-elevated)',
+                          borderColor: isCurrent
+                            ? 'color-mix(in srgb, var(--accent-gold) 52%, transparent)'
+                            : 'var(--border-subtle)',
+                        }}
+                      >
+                        <span
+                          className="tabular-nums text-[10px] font-bold"
+                          style={{
+                            color: isCurrent
+                              ? 'var(--accent-gold)'
+                              : 'var(--text-muted)',
+                          }}
+                        >
+                          {m.month}월
+                        </span>
+
+                        <div
+                          className="my-1.5 flex h-12 w-3 items-end overflow-hidden rounded-full"
+                          style={{ backgroundColor: 'var(--surface-2)' }}
+                          aria-hidden="true"
+                        >
+                          <div
+                            className="w-full rounded-full"
+                            style={{
+                              height: `${barHeightPct}%`,
+                              backgroundColor: barColor,
+                            }}
+                          />
+                        </div>
+
+                        <div
+                          className="tabular-nums text-[11px] font-bold"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {m.score}점
+                        </div>
+                        <div
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {m.stem.hangul}
+                          {m.branch.hangul}
+                        </div>
+                        <div
+                          className="w-full truncate text-[9px]"
+                          style={{ color: 'var(--text-muted)' }}
+                          title={`${m.stemTenGod} · ${m.keyword}`}
+                        >
+                          {m.stemTenGod}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Cross-Mode Deep Exploration CTAs */}
+      <div
+        className="flex flex-col gap-2 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+        style={{
+          backgroundColor: 'var(--surface-1)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <span
+          className="text-[11px] font-medium"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          이 명식의 흐름을 다른 고전 거울로도 이어서 살펴보세요
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onStopVoice();
+              onPlayTap();
+              onSwitchMode?.('tojeong');
+            }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--accent-gold-soft)',
+              borderColor:
+                'color-mix(in srgb, var(--accent-gold) 44%, transparent)',
+              color: 'var(--accent-gold)',
+            }}
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>이 생일로 토정비결 보기</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onStopVoice();
+              onPlayTap();
+              onSwitchMode?.('iching');
+            }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>고민을 주역점으로 물어보기</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function ChapterResultStage({
@@ -96,6 +881,7 @@ export function ChapterResultStage({
   onSelectPersonB,
   onCustomInputPersonA,
   onCustomInputPersonB,
+  onSwitchMode,
 }: ChapterResultStageProps) {
   const {
     voiceEnabled,
@@ -131,8 +917,14 @@ export function ChapterResultStage({
     Record<number, boolean>
   >({});
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [deepAnalysisOpen, setDeepAnalysisOpen] = useState(false);
   const [speakingTarget, setSpeakingTarget] = useState<'chapter' | 'secret'>(
     'chapter',
+  );
+
+  const deepAnalysis = useMemo(
+    () => computeSajuDeepAnalysis(sajuResult),
+    [sajuResult],
   );
 
   useEffect(() => {
@@ -752,6 +1544,112 @@ export function ChapterResultStage({
                     </span>
                   ))}
                 </div>
+
+                {/* Compact Core Myeongri Badge Strip (납음 · 공망 · 조후) */}
+                <div
+                  aria-label="핵심 명리 배지 (납음 · 공망 · 조후)"
+                  className="mt-4 rounded-2xl border p-3.5"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide"
+                      style={{ color: 'var(--accent-gold)' }}
+                    >
+                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                      핵심 명리 배지 (납음 · 공망 · 조후)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => goChapter(1)}
+                      className="text-[11px] font-semibold transition-opacity hover:opacity-80"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      2장 심층 감명 보기 →
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div
+                      className="rounded-xl border px-3 py-2"
+                      style={{
+                        backgroundColor: 'var(--surface-1)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div
+                        className="text-[10px] font-semibold"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        일주 납음 (納音)
+                      </div>
+                      <div
+                        className="mt-0.5 flex items-center gap-1.5 text-xs font-bold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: getElementColor(
+                              deepAnalysis.pillarNayeum.day.element,
+                            ),
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {deepAnalysis.pillarNayeum.day.nameKo} (
+                          {deepAnalysis.pillarNayeum.day.hanja})
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-xl border px-3 py-2"
+                      style={{
+                        backgroundColor: 'var(--surface-1)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div
+                        className="text-[10px] font-semibold"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        공망 (空亡 · {deepAnalysis.gongmang.xunName})
+                      </div>
+                      <div
+                        className="mt-0.5 text-xs font-bold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {deepAnalysis.gongmang.branches.join('·')} (
+                        {deepAnalysis.gongmang.branchHanja.join('·')})
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-xl border px-3 py-2"
+                      style={{
+                        backgroundColor: 'var(--surface-1)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div
+                        className="text-[10px] font-semibold"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        계절 조후 (調候)
+                      </div>
+                      <div
+                        className="mt-0.5 truncate text-xs font-bold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {deepAnalysis.johu.seasonLabel}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Seohwa's 3 Sharp Roast Cards */}
@@ -864,6 +1762,20 @@ export function ChapterResultStage({
                   />
                 </div>
               </div>
+
+              <SajuDeepAnalysisAccordion
+                sajuResult={sajuResult}
+                deepAnalysis={deepAnalysis}
+                pillarOrder={pillarOrder}
+                open={deepAnalysisOpen}
+                onToggle={() => {
+                  playTap();
+                  setDeepAnalysisOpen((prev) => !prev);
+                }}
+                onSwitchMode={onSwitchMode}
+                onStopVoice={stopVoice}
+                onPlayTap={playTap}
+              />
             </div>
           )}
 
@@ -1091,44 +2003,86 @@ export function ChapterResultStage({
                 </div>
 
                 <div
-                  className="flex flex-wrap items-center justify-between gap-2 border-t pt-4"
+                  className="space-y-3 border-t pt-4"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopVoice();
-                      playTap();
-                      onStartNewReading();
-                    }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    다른 사람 사주도 보기
-                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopVoice();
+                        playTap();
+                        onStartNewReading();
+                      }}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      다른 사람 사주도 보기
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopVoice();
-                      playTap();
-                      onReplayOpening();
-                    }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
-                    style={{
-                      backgroundColor: 'transparent',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    서화 오프닝 다시 보기
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopVoice();
+                        playTap();
+                        onReplayOpening();
+                      }}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'transparent',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      서화 오프닝 다시 보기
+                    </button>
+                  </div>
+
+                  {/* Quick Cross-Mode Hops */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopVoice();
+                        playTap();
+                        onSwitchMode?.('tojeong');
+                      }}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors hover:opacity-90"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor:
+                          'color-mix(in srgb, var(--accent-gold) 36%, transparent)',
+                        color: 'var(--accent-gold)',
+                      }}
+                    >
+                      <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>토정비결 이어서 보기</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopVoice();
+                        playTap();
+                        onSwitchMode?.('iching');
+                      }}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors hover:opacity-90"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>주역점으로 고민 묻기</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

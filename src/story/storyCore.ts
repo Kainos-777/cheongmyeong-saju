@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  escapeXmlText,
+  isSafeShareToken,
+  safeJsonParse,
+  sanitizeUserText,
+} from '../security/sanitize';
 import type {
   BirthInput,
   CompatibilityResult,
@@ -131,9 +137,10 @@ export function encodeSharePayload(
   input: BirthInput,
   focusTopic: FocusTopic = 'roast',
 ): string {
+  const sanitizedName = sanitizeUserText(input.name || '', 24);
   const compact: CompactPayload = {
     v: 1,
-    n: (input.name || '익명').slice(0, 24),
+    n: sanitizedName || '익명',
     g: input.gender === 'male' ? 'm' : 'f',
     c: input.calendarType === 'lunar' ? 'l' : 's',
     y: Math.min(2100, Math.max(1900, Math.round(input.year))),
@@ -146,8 +153,12 @@ export function encodeSharePayload(
     j: input.jasiMode === 'jojasi' ? 'j' : 'y',
     ft: focusTopic,
   };
-  if (input.birthPlace && input.birthPlace.trim().length > 0) {
-    compact.bp = input.birthPlace.trim().slice(0, 48);
+  const sanitizedBirthPlace =
+    typeof input.birthPlace === 'string'
+      ? sanitizeUserText(input.birthPlace, 48)
+      : '';
+  if (sanitizedBirthPlace.length > 0) {
+    compact.bp = sanitizedBirthPlace;
   }
   if (
     typeof input.birthLongitude === 'number' &&
@@ -174,17 +185,32 @@ export function encodeSharePayload(
 
 export function decodeSharePayload(token: string): SharedPayload | null {
   try {
-    const bytes = base64UrlToBytes(token.trim());
+    if (typeof token !== 'string') return null;
+    const trimmed = token.trim();
+    if (!isSafeShareToken(trimmed)) return null;
+    const bytes = base64UrlToBytes(trimmed);
     if (!bytes) return null;
     const json = new TextDecoder().decode(bytes);
-    const parsed = JSON.parse(json) as Partial<CompactPayload>;
-    if (!parsed || parsed.v !== 1) return null;
+    const parsed = safeJsonParse<Partial<CompactPayload>>(json);
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      parsed.v !== 1
+    ) {
+      return null;
+    }
     if (
       typeof parsed.y !== 'number' ||
       typeof parsed.mo !== 'number' ||
       typeof parsed.d !== 'number' ||
       typeof parsed.h !== 'number' ||
-      typeof parsed.mi !== 'number'
+      typeof parsed.mi !== 'number' ||
+      !Number.isFinite(parsed.y) ||
+      !Number.isFinite(parsed.mo) ||
+      !Number.isFinite(parsed.d) ||
+      !Number.isFinite(parsed.h) ||
+      !Number.isFinite(parsed.mi)
     ) {
       return null;
     }
@@ -207,10 +233,10 @@ export function decodeSharePayload(token: string): SharedPayload | null {
     const focusTopic =
       parsed.ft && validFocus.includes(parsed.ft) ? parsed.ft : 'roast';
 
+    const sanitizedBirthPlace =
+      typeof parsed.bp === 'string' ? sanitizeUserText(parsed.bp, 48) : '';
     const birthPlace =
-      typeof parsed.bp === 'string' && parsed.bp.trim().length > 0
-        ? parsed.bp.trim().slice(0, 48)
-        : undefined;
+      sanitizedBirthPlace.length > 0 ? sanitizedBirthPlace : undefined;
     const birthLongitude =
       typeof parsed.lon === 'number' &&
       Number.isFinite(parsed.lon) &&
@@ -225,13 +251,14 @@ export function decodeSharePayload(token: string): SharedPayload | null {
       parsed.tz <= 840
         ? Math.round(parsed.tz)
         : undefined;
+    const sanitizedName =
+      typeof parsed.n === 'string' ? sanitizeUserText(parsed.n, 24) : '';
+    const sanitizedCityId =
+      typeof parsed.ct === 'string' ? sanitizeUserText(parsed.ct, 32) : '';
 
     const input: BirthInput = {
-      id: `shared-${token.slice(0, 10)}`,
-      name:
-        typeof parsed.n === 'string' && parsed.n.trim().length > 0
-          ? parsed.n.trim().slice(0, 24)
-          : '공유된 명식',
+      id: `shared-${trimmed.slice(0, 10)}`,
+      name: sanitizedName.length > 0 ? sanitizedName : '공유된 명식',
       gender: parsed.g === 'm' ? 'male' : 'female',
       calendarType: parsed.c === 'l' ? 'lunar' : 'solar',
       isLeapMonth: parsed.lp === 1,
@@ -241,7 +268,7 @@ export function decodeSharePayload(token: string): SharedPayload | null {
       hour: Math.round(parsed.h),
       minute: Math.round(parsed.mi),
       unknownTime: parsed.u === 1,
-      cityId: typeof parsed.ct === 'string' && parsed.ct ? parsed.ct : 'seoul',
+      cityId: sanitizedCityId.length > 0 ? sanitizedCityId : 'seoul',
       birthPlace,
       birthLongitude,
       birthUtcOffsetMinutes,
@@ -963,12 +990,7 @@ const CARD_ELEMENT_KO: Record<ElementKey, string> = {
 };
 
 function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+  return escapeXmlText(value);
 }
 
 function wrapLines(text: string, maxChars: number, maxLines: number): string[] {

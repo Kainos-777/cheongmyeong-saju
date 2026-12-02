@@ -1,5 +1,6 @@
-const CACHE_NAME = 'cheongmyeong-v4';
-const PRECACHE_URLS = ['/', '/index.html', '/manifest.webmanifest'];
+const CACHE_NAME = 'cheongmyeong-v5';
+const PRECACHE_URLS = ['/', '/index.html', '/manifest.json'];
+const MEDIA_EXTENSION_RE = /\.(mp4|webm|mp3|wav|ogg)(\?|$)/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -29,6 +30,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (MEDIA_EXTENSION_RE.test(url.pathname)) return;
 
   event.respondWith(
     fetch(request)

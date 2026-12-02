@@ -6,11 +6,14 @@
     font-size: calc(16px * var(--font-scale, 1));
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
+    max-width: 100%;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family:
@@ -25,6 +28,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
+    overflow-x: clip;
     transition:
       background-color 0.3s ease,
       color 0.25s ease;
@@ -34,6 +38,11 @@
     background-color: var(--accent-gold-soft);
     color: var(--text-primary);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
 }
 
 .font-serif-kr {
@@ -42,6 +51,10 @@
 
 .font-mono-spec {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .perspective-1000 {
@@ -67,9 +80,33 @@
 
 .surface-glass {
   background-color: var(--surface-glass);
-  backdrop-filter: blur(var(--glass-blur, 16px));
-  -webkit-backdrop-filter: blur(var(--glass-blur, 16px));
+  backdrop-filter: blur(var(--glass-blur, 18px));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px));
   border: 1px solid var(--border-subtle);
+}
+
+.apple-surface {
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.apple-card {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card, 20px);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color 0.22s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease;
+}
+
+.apple-card:hover {
+  border-color: color-mix(in srgb, var(--accent-gold) 36%, var(--border-strong));
 }
 
 /* Subtle custom scrollbars */

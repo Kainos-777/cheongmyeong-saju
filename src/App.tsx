@@ -1,20 +1,105 @@
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Moon, RotateCcw } from 'lucide-react';
 import { useMediaAudio } from './audio/mediaAudioEngine';
 import { ExportShareModal } from './components';
+import {
+  AppHeader,
+  type AppMode,
+  type UiTheme,
+} from './components/AppHeader';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { UnifiedLandingHub } from './components/UnifiedLandingHub';
+import { decodeIChingShare, type IChingReading } from './engine/ichingEngine';
+import { decodeTojeongShare } from './engine/tojeongEngine';
 import {
   AmbientCosmosCanvas,
   DEFAULT_MOTION_SETTINGS,
   MotionProvider,
 } from './motion';
+import { safeStorageGet, safeStorageSet } from './security/sanitize';
 import { SajuStoreProvider, useSajuStore } from './store/sajuStore';
 import {
   ChapterResultStage,
   ConversationalInputStage,
-  LandingStage,
   RitualLoadingStage,
   StoryIntroStage,
 } from './story';
+import type { BirthInput } from './types/saju';
+
+const TojeongView = lazy(() => import('./components/tojeong/TojeongView'));
+const IChingView = lazy(() => import('./components/iching/IChingView'));
+
+const THEME_STORAGE_KEY = 'cheongmyeong:theme:v1';
+
+function isUiTheme(value: unknown): value is UiTheme {
+  return value === 'obsidian' || value === 'hanji';
+}
+
+interface InitialUrlState {
+  mode: AppMode;
+  tojeongShare: { input: BirthInput; targetYear: number } | null;
+  ichingReading: IChingReading | null;
+}
+
+function readInitialUrlState(): InitialUrlState {
+  if (typeof window === 'undefined') {
+    return { mode: 'saju', tojeongShare: null, ichingReading: null };
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const mParam = params.get('m');
+    const tjParam = params.get('tj');
+    const icParam = params.get('ic');
+
+    const tojeongShare = tjParam ? decodeTojeongShare(tjParam) : null;
+    const ichingReading = icParam ? decodeIChingShare(icParam) : null;
+
+    let mode: AppMode = 'saju';
+    if (mParam === 'tojeong' || mParam === 'iching' || mParam === 'saju') {
+      mode = mParam;
+    } else if (tojeongShare) {
+      mode = 'tojeong';
+    } else if (ichingReading) {
+      mode = 'iching';
+    }
+
+    return { mode, tojeongShare, ichingReading };
+  } catch {
+    return { mode: 'saju', tojeongShare: null, ichingReading: null };
+  }
+}
+
+function LazyViewFallback({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="mx-auto flex min-h-[56dvh] w-full max-w-4xl flex-col items-center justify-center gap-3 px-4 py-16 text-center"
+    >
+      <div
+        className="h-9 w-9 animate-spin rounded-full border-2"
+        style={{
+          borderColor: 'color-mix(in srgb, var(--accent-gold) 65%, transparent)',
+          borderTopColor: 'transparent',
+        }}
+        aria-hidden="true"
+      />
+      <p
+        className="font-serif-kr text-sm font-medium"
+        style={{ color: 'var(--text-secondary)' }}
+      >
+        {label}
+      </p>
+    </div>
+  );
+}
 
 function CheongmyeongStoryShell() {
   const {
@@ -37,6 +122,7 @@ function CheongmyeongStoryShell() {
     togglePillarOrder,
     startReading,
     claimOwnReading,
+    saveProfile,
     setPersonAId,
     setPersonBId,
     saveCustomCompatibilityProfile,
@@ -54,6 +140,65 @@ function CheongmyeongStoryShell() {
     playTap,
   } = useMediaAudio();
 
+  const initialUrl = useMemo(() => readInitialUrlState(), []);
+  const [mode, setMode] = useState<AppMode>(initialUrl.mode);
+  const [theme, setTheme] = useState<UiTheme>(
+    () => safeStorageGet<UiTheme>(THEME_STORAGE_KEY, isUiTheme) ?? 'obsidian',
+  );
+  const [tojeongProfileOverride, setTojeongProfileOverride] =
+    useState<BirthInput | null>(() => initialUrl.tojeongShare?.input ?? null);
+
+  useEffect(() => {
+    safeStorageSet(THEME_STORAGE_KEY, theme);
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = theme;
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute(
+          'content',
+          theme === 'hanji' ? '#f7f4ec' : '#06070b',
+        );
+      }
+    }
+  }, [theme]);
+
+  const activeTojeongProfile = tojeongProfileOverride ?? activeProfile;
+  const initialTojeongYear = initialUrl.tojeongShare?.targetYear;
+  const initialIChingReading = initialUrl.ichingReading;
+
+  const handleTojeongProfileUpdate = useCallback(
+    (next: BirthInput) => {
+      setTojeongProfileOverride(next);
+      saveProfile(next, 'create');
+    },
+    [saveProfile],
+  );
+
+  const handleStartSajuReading = useCallback(
+    (input: BirthInput) => {
+      setTojeongProfileOverride(null);
+      startReading(input);
+    },
+    [startReading],
+  );
+
+  const handleDisciplineSwitchMode = useCallback(
+    (next: AppMode) => {
+      stopVoice();
+      playTap();
+      if (next === 'saju' && stage === 'landing') {
+        if (hasUserSubmittedProfile) {
+          setChapter(0);
+          setStage('result');
+        } else {
+          setStage('input');
+        }
+      }
+      setMode(next);
+    },
+    [stopVoice, playTap, stage, hasUserSubmittedProfile, setChapter, setStage],
+  );
+
   return (
     <MotionProvider settings={DEFAULT_MOTION_SETTINGS}>
       <MotionConfig reducedMotion="user">
@@ -66,135 +211,47 @@ function CheongmyeongStoryShell() {
         >
           <AmbientCosmosCanvas
             dominantElement={sajuResult.dominantElement}
-            theme="obsidian"
+            theme={theme}
           />
 
-          {/* Minimal Floating Top Bar: Brand + BGM & Voice Toggles */}
-          <header
-            className="sticky top-0 z-40 border-b"
-            style={{
-              backgroundColor: 'rgba(7, 8, 13, 0.72)',
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
-              borderColor: 'var(--border-subtle)',
+          <AppHeader
+            mode={mode}
+            onChangeMode={(nextMode) => {
+              stopVoice();
+              playTap();
+              setMode(nextMode);
             }}
-          >
-            <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-2.5 sm:px-5">
-              <button
-                type="button"
-                onClick={() => {
-                  stopVoice();
-                  playTap();
-                  setStage('landing');
-                }}
-                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-1.5 py-1 text-left transition-opacity hover:opacity-90 sm:gap-2 sm:px-2"
-                aria-label="청명각 홈으로"
-              >
-                <span
-                  className="flex h-7 w-7 items-center justify-center rounded-full border sm:h-8 sm:w-8"
-                  style={{
-                    backgroundColor: 'var(--accent-gold-soft)',
-                    borderColor: 'rgba(229, 190, 109, 0.35)',
-                    color: 'var(--accent-gold)',
-                  }}
-                >
-                  <Moon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                </span>
-                <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-                  <span className="font-serif-kr text-sm font-bold tracking-tight sm:text-base">
-                    청명각
-                  </span>
-                  <span
-                    className="hidden font-serif-kr text-xs sm:inline"
-                    style={{ color: 'var(--accent-gold)' }}
-                  >
-                    淸明閣
-                  </span>
-                </span>
-              </button>
+            onGoHome={() => {
+              stopVoice();
+              playTap();
+              setMode('saju');
+              setStage('landing');
+            }}
+            showNewReadingBtn={mode === 'saju' && stage === 'result'}
+            onNewReading={() => {
+              stopVoice();
+              playTap();
+              setStage('input');
+            }}
+            theme={theme}
+            onToggleTheme={() => {
+              playTap();
+              setTheme((prev) => (prev === 'obsidian' ? 'hanji' : 'obsidian'));
+            }}
+            bgmEnabled={bgmEnabled}
+            voiceEnabled={voiceEnabled}
+            isSpeaking={isSpeaking}
+            onToggleBgm={() => {
+              toggleBgm();
+            }}
+            onToggleVoice={() => {
+              toggleVoice();
+            }}
+          />
 
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                {stage === 'result' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopVoice();
-                      playTap();
-                      setStage('input');
-                    }}
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors hover:opacity-90 sm:min-h-[38px] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-                    style={{
-                      backgroundColor: 'var(--surface-1)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    <RotateCcw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                    새 사주
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={bgmEnabled}
-                  aria-label="배경음악 토글"
-                  onClick={() => toggleBgm()}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-[38px] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-                  style={{
-                    backgroundColor: bgmEnabled
-                      ? 'var(--accent-gold-soft)'
-                      : 'var(--surface-1)',
-                    borderColor: bgmEnabled
-                      ? 'rgba(229, 190, 109, 0.48)'
-                      : 'var(--border-subtle)',
-                    color: bgmEnabled
-                      ? 'var(--accent-gold)'
-                      : 'var(--text-secondary)',
-                  }}
-                >
-                  <span aria-hidden="true">🎵</span>
-                  <span className="sm:hidden">BGM</span>
-                  <span className="hidden sm:inline">배경음악</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={voiceEnabled}
-                  aria-label="서화 목소리 토글"
-                  onClick={() => toggleVoice()}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-[38px] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-                  style={{
-                    backgroundColor: voiceEnabled
-                      ? 'var(--accent-gold-soft)'
-                      : 'var(--surface-1)',
-                    borderColor: voiceEnabled
-                      ? 'rgba(229, 190, 109, 0.48)'
-                      : 'var(--border-subtle)',
-                    color: voiceEnabled
-                      ? 'var(--accent-gold)'
-                      : 'var(--text-secondary)',
-                  }}
-                >
-                  <span aria-hidden="true">🎙️</span>
-                  <span>보이스</span>
-                  {isSpeaking && (
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 rounded-full animate-pulse"
-                      style={{ backgroundColor: 'var(--accent-gold)' }}
-                    />
-                  )}
-                </button>
-              </div>
-            </div>
-          </header>
-
-          {/* Main Visual-Novel / Story Flow */}
           <main className="relative z-10 w-full">
             <AnimatePresence mode="wait">
-              {stage === 'landing' && (
+              {mode === 'saju' && stage === 'landing' && (
                 <motion.div
                   key="stage-landing"
                   initial={{ opacity: 0 }}
@@ -202,9 +259,16 @@ function CheongmyeongStoryShell() {
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.25 }}
                 >
-                  <LandingStage
-                    onStartStory={() => setStage('story')}
-                    onSkipToInput={() => setStage('input')}
+                  <UnifiedLandingHub
+                    onStartSajuStory={() => setStage('story')}
+                    onSkipToSajuInput={() => setStage('input')}
+                    onSelectMode={(nextMode) => {
+                      if (nextMode === 'saju') {
+                        setStage('input');
+                      } else {
+                        setMode(nextMode);
+                      }
+                    }}
                     onResumeSaved={
                       hasUserSubmittedProfile
                         ? () => {
@@ -220,7 +284,7 @@ function CheongmyeongStoryShell() {
                 </motion.div>
               )}
 
-              {stage === 'story' && (
+              {mode === 'saju' && stage === 'story' && (
                 <motion.div
                   key="stage-story"
                   initial={{ opacity: 0, y: 10 }}
@@ -237,7 +301,7 @@ function CheongmyeongStoryShell() {
                 </motion.div>
               )}
 
-              {stage === 'input' && (
+              {mode === 'saju' && stage === 'input' && (
                 <motion.div
                   key="stage-input"
                   initial={{ opacity: 0, y: 10 }}
@@ -247,13 +311,13 @@ function CheongmyeongStoryShell() {
                 >
                   <ConversationalInputStage
                     initialValue={activeProfile}
-                    onSubmit={startReading}
+                    onSubmit={handleStartSajuReading}
                     onBackToStory={() => setStage('story')}
                   />
                 </motion.div>
               )}
 
-              {stage === 'ritual' && (
+              {mode === 'saju' && stage === 'ritual' && (
                 <motion.div
                   key="stage-ritual"
                   initial={{ opacity: 0, scale: 0.98 }}
@@ -271,7 +335,7 @@ function CheongmyeongStoryShell() {
                 </motion.div>
               )}
 
-              {stage === 'result' && (
+              {mode === 'saju' && stage === 'result' && (
                 <motion.div
                   key="stage-result"
                   initial={{ opacity: 0, y: 8 }}
@@ -303,17 +367,65 @@ function CheongmyeongStoryShell() {
                     onCustomInputPersonB={(input) =>
                       saveCustomCompatibilityProfile('B', input)
                     }
+                    onSwitchMode={(next) => {
+                      stopVoice();
+                      setMode(next);
+                    }}
                   />
+                </motion.div>
+              )}
+
+              {mode === 'tojeong' && (
+                <motion.div
+                  key="mode-tojeong"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <Suspense
+                    fallback={
+                      <LazyViewFallback label="토정비결 144괘를 펼치는 중입니다..." />
+                    }
+                  >
+                    <TojeongView
+                      activeProfile={activeTojeongProfile}
+                      onUpdateProfile={handleTojeongProfileUpdate}
+                      initialTargetYear={initialTojeongYear}
+                      onSwitchMode={handleDisciplineSwitchMode}
+                    />
+                  </Suspense>
+                </motion.div>
+              )}
+
+              {mode === 'iching' && (
+                <motion.div
+                  key="mode-iching"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <Suspense
+                    fallback={
+                      <LazyViewFallback label="주역 64괘 점단을 여는 중입니다..." />
+                    }
+                  >
+                    <IChingView
+                      initialReading={initialIChingReading}
+                      onSwitchMode={handleDisciplineSwitchMode}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
             </AnimatePresence>
           </main>
 
           <ExportShareModal
-            open={exportModalOpen}
+            open={mode === 'saju' && exportModalOpen}
             onClose={closeExportModal}
             result={sajuResult}
-            theme="obsidian"
+            theme={theme}
             pillarOrder={pillarOrder}
           />
         </div>
@@ -324,9 +436,11 @@ function CheongmyeongStoryShell() {
 
 export function App() {
   return (
-    <SajuStoreProvider>
-      <CheongmyeongStoryShell />
-    </SajuStoreProvider>
+    <ErrorBoundary>
+      <SajuStoreProvider>
+        <CheongmyeongStoryShell />
+      </SajuStoreProvider>
+    </ErrorBoundary>
   );
 }
 
