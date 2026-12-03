@@ -17,6 +17,8 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UnifiedLandingHub } from './components/UnifiedLandingHub';
 import { decodeIChingShare, type IChingReading } from './engine/ichingEngine';
+import { calculateSaju } from './engine/manseryeok';
+import { decodeManseryeokShare } from './engine/manseryeokCalendar';
 import { decodeTojeongShare } from './engine/tojeongEngine';
 import {
   AmbientCosmosCanvas,
@@ -33,6 +35,9 @@ import {
 } from './story';
 import type { BirthInput } from './types/saju';
 
+const ManseryeokView = lazy(
+  () => import('./components/manseryeok/ManseryeokView'),
+);
 const TojeongView = lazy(() => import('./components/tojeong/TojeongView'));
 const IChingView = lazy(() => import('./components/iching/IChingView'));
 
@@ -44,35 +49,55 @@ function isUiTheme(value: unknown): value is UiTheme {
 
 interface InitialUrlState {
   mode: AppMode;
+  manseryeokShare: BirthInput | null;
   tojeongShare: { input: BirthInput; targetYear: number } | null;
   ichingReading: IChingReading | null;
 }
 
 function readInitialUrlState(): InitialUrlState {
   if (typeof window === 'undefined') {
-    return { mode: 'saju', tojeongShare: null, ichingReading: null };
+    return {
+      mode: 'saju',
+      manseryeokShare: null,
+      tojeongShare: null,
+      ichingReading: null,
+    };
   }
   try {
     const params = new URLSearchParams(window.location.search);
     const mParam = params.get('m');
+    const msParam = params.get('ms');
     const tjParam = params.get('tj');
     const icParam = params.get('ic');
 
+    const manseryeokShare = msParam ? decodeManseryeokShare(msParam) : null;
     const tojeongShare = tjParam ? decodeTojeongShare(tjParam) : null;
     const ichingReading = icParam ? decodeIChingShare(icParam) : null;
 
     let mode: AppMode = 'saju';
-    if (mParam === 'tojeong' || mParam === 'iching' || mParam === 'saju') {
+    if (
+      mParam === 'manseryeok' ||
+      mParam === 'tojeong' ||
+      mParam === 'iching' ||
+      mParam === 'saju'
+    ) {
       mode = mParam;
+    } else if (manseryeokShare) {
+      mode = 'manseryeok';
     } else if (tojeongShare) {
       mode = 'tojeong';
     } else if (ichingReading) {
       mode = 'iching';
     }
 
-    return { mode, tojeongShare, ichingReading };
+    return { mode, manseryeokShare, tojeongShare, ichingReading };
   } catch {
-    return { mode: 'saju', tojeongShare: null, ichingReading: null };
+    return {
+      mode: 'saju',
+      manseryeokShare: null,
+      tojeongShare: null,
+      ichingReading: null,
+    };
   }
 }
 
@@ -145,6 +170,8 @@ function CheongmyeongStoryShell() {
   const [theme, setTheme] = useState<UiTheme>(
     () => safeStorageGet<UiTheme>(THEME_STORAGE_KEY, isUiTheme) ?? 'obsidian',
   );
+  const [manseryeokProfileOverride, setManseryeokProfileOverride] =
+    useState<BirthInput | null>(() => initialUrl.manseryeokShare ?? null);
   const [tojeongProfileOverride, setTojeongProfileOverride] =
     useState<BirthInput | null>(() => initialUrl.tojeongShare?.input ?? null);
 
@@ -162,13 +189,31 @@ function CheongmyeongStoryShell() {
     }
   }, [theme]);
 
+  const activeManseryeokProfile = manseryeokProfileOverride ?? activeProfile;
+  const activeManseryeokSaju = useMemo(
+    () =>
+      manseryeokProfileOverride
+        ? calculateSaju(manseryeokProfileOverride)
+        : sajuResult,
+    [manseryeokProfileOverride, sajuResult],
+  );
   const activeTojeongProfile = tojeongProfileOverride ?? activeProfile;
   const initialTojeongYear = initialUrl.tojeongShare?.targetYear;
   const initialIChingReading = initialUrl.ichingReading;
 
+  const handleManseryeokProfileUpdate = useCallback(
+    (next: BirthInput) => {
+      setManseryeokProfileOverride(null);
+      setTojeongProfileOverride(null);
+      saveProfile(next, 'create');
+    },
+    [saveProfile],
+  );
+
   const handleTojeongProfileUpdate = useCallback(
     (next: BirthInput) => {
       setTojeongProfileOverride(next);
+      setManseryeokProfileOverride(null);
       saveProfile(next, 'create');
     },
     [saveProfile],
@@ -176,6 +221,7 @@ function CheongmyeongStoryShell() {
 
   const handleStartSajuReading = useCallback(
     (input: BirthInput) => {
+      setManseryeokProfileOverride(null);
       setTojeongProfileOverride(null);
       startReading(input);
     },
@@ -372,6 +418,31 @@ function CheongmyeongStoryShell() {
                       setMode(next);
                     }}
                   />
+                </motion.div>
+              )}
+
+              {mode === 'manseryeok' && (
+                <motion.div
+                  key="mode-manseryeok"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  <Suspense
+                    fallback={
+                      <LazyViewFallback label="정통 만세력을 펼치는 중입니다..." />
+                    }
+                  >
+                    <ManseryeokView
+                      activeProfile={activeManseryeokProfile}
+                      sajuResult={activeManseryeokSaju}
+                      pillarOrder={pillarOrder}
+                      onTogglePillarOrder={togglePillarOrder}
+                      onUpdateProfile={handleManseryeokProfileUpdate}
+                      onSwitchMode={handleDisciplineSwitchMode}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cheongmyeong-v5';
+const CACHE_NAME = 'cheongmyeong-v6';
 const PRECACHE_URLS = ['/', '/index.html', '/manifest.json'];
 const MEDIA_EXTENSION_RE = /\.(mp4|webm|mp3|wav|ogg)(\?|$)/i;
 

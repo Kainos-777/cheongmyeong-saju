@@ -23,6 +23,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useMediaAudio } from '../audio/mediaAudioEngine';
+import type { AppMode } from '../components/AppHeader';
 import {
   CompatibilityPanel,
   DaewoonExplorer,
@@ -90,7 +91,7 @@ export interface ChapterResultStageProps {
   onSelectPersonB: (id: string) => void;
   onCustomInputPersonA: (input: BirthInput) => void;
   onCustomInputPersonB: (input: BirthInput) => void;
-  onSwitchMode?: (mode: 'saju' | 'tojeong' | 'iching') => void;
+  onSwitchMode?: (mode: AppMode) => void;
 }
 
 const PILLAR_NAYEUM_LABELS: Record<PillarKey, string> = {
@@ -113,7 +114,7 @@ interface SajuDeepAnalysisAccordionProps {
   pillarOrder: 'traditional' | 'modern';
   open: boolean;
   onToggle: () => void;
-  onSwitchMode?: (mode: 'saju' | 'tojeong' | 'iching') => void;
+  onSwitchMode?: (mode: AppMode) => void;
   onStopVoice: () => void;
   onPlayTap: () => void;
 }
@@ -819,6 +820,25 @@ function SajuDeepAnalysisAccordion({
           이 명식의 흐름을 다른 고전 거울로도 이어서 살펴보세요
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onStopVoice();
+              onPlayTap();
+              onSwitchMode?.('manseryeok');
+            }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor:
+                'color-mix(in srgb, var(--accent-gold) 40%, transparent)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Calendar className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} aria-hidden="true" />
+            <span>만세력 보기</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -2045,7 +2065,30 @@ export function ChapterResultStage({
                   </div>
 
                   {/* Quick Cross-Mode Hops */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopVoice();
+                        playTap();
+                        onSwitchMode?.('manseryeok');
+                      }}
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors hover:opacity-90"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor:
+                          'color-mix(in srgb, var(--accent-gold) 36%, transparent)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <Calendar
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: 'var(--accent-gold)' }}
+                        aria-hidden="true"
+                      />
+                      <span>만세력 보기</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => {

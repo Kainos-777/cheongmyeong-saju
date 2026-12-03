@@ -25,6 +25,9 @@ export default defineConfig({
           if (normalized.includes('ichingEngine')) {
             return 'engine-iching';
           }
+          if (normalized.includes('manseryeokCalendar')) {
+            return 'engine-manseryeok';
+          }
           return undefined;
         },
       },

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { Moon, RotateCcw, Sun } from 'lucide-react';
 
-export type AppMode = 'saju' | 'tojeong' | 'iching';
+export type AppMode = 'saju' | 'manseryeok' | 'tojeong' | 'iching';
 export type UiTheme = 'obsidian' | 'hanji';
 
 export interface AppHeaderProps {
@@ -25,6 +25,7 @@ const MODE_ITEMS: ReadonlyArray<{
   hanja: string;
 }> = [
   { id: 'saju', label: '정통사주', hanja: '四柱' },
+  { id: 'manseryeok', label: '만세력', hanja: '萬歲' },
   { id: 'tojeong', label: '토정비결', hanja: '土亭' },
   { id: 'iching', label: '주역점', hanja: '周易' },
 ];
@@ -102,7 +103,7 @@ export function AppHeader({
         {/* Desktop Inline 3-Mode Spring Segmented Pill */}
         <nav
           aria-label="명리·점술 분야 선택"
-          className="hidden md:grid grid-cols-3 items-center rounded-full border p-1"
+          className="hidden md:grid grid-cols-4 items-center rounded-full border p-1"
           style={{
             backgroundColor: 'var(--surface-1)',
             borderColor: 'var(--border-subtle)',
@@ -116,7 +117,7 @@ export function AppHeader({
                 type="button"
                 onClick={() => onChangeMode(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="relative flex min-h-[34px] items-center justify-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors"
+                className="relative flex min-h-[34px] items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors"
                 style={{
                   color: isActive
                     ? 'var(--text-primary)'
@@ -250,7 +251,7 @@ export function AppHeader({
       <div className="px-3 pb-2 pt-0.5 md:hidden">
         <nav
           aria-label="모바일 분야 전환"
-          className="mx-auto grid w-full max-w-sm grid-cols-3 items-center rounded-full border p-1"
+          className="mx-auto grid w-full max-w-md grid-cols-4 items-center rounded-full border p-1"
           style={{
             backgroundColor: 'var(--surface-1)',
             borderColor: 'var(--border-subtle)',
@@ -264,7 +265,7 @@ export function AppHeader({
                 type="button"
                 onClick={() => onChangeMode(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="relative flex min-h-[34px] items-center justify-center rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-colors"
+                className="relative flex min-h-[34px] items-center justify-center rounded-full px-1.5 py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors"
                 style={{
                   color: isActive
                     ? 'var(--text-primary)'

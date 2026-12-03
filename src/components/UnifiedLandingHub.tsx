@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import {
   ArrowRight,
   BookOpen,
+  Calendar,
   Compass,
   FastForward,
   History,
@@ -25,7 +26,7 @@ export interface UnifiedLandingHubProps {
 const TRUST_PILLS = [
   '100% 무료',
   '로그인 없음',
-  '정통 만세력 · 토정144 · 주역64',
+  '정통 사주 · 만세력 · 토정144 · 주역64',
   '모바일 · PC 최적화',
 ] as const;
 
@@ -43,7 +44,7 @@ interface DisciplineCardSpec {
 const DISCIPLINE_CARDS: ReadonlyArray<DisciplineCardSpec> = [
   {
     mode: 'saju',
-    eyebrow: '01 · 천문 만세력',
+    eyebrow: '01 · 천문 명리',
     title: '정통사주',
     hanja: '四柱推命',
     description:
@@ -53,8 +54,19 @@ const DISCIPLINE_CARDS: ReadonlyArray<DisciplineCardSpec> = [
     Icon: Sparkles,
   },
   {
+    mode: 'manseryeok',
+    eyebrow: '02 · 60갑자 일진',
+    title: '만세력',
+    hanja: '萬歲曆',
+    description:
+      '원국·대운·세운·월운 연동표와 24절기 입절, 일진·손없는날·12시진 택일 달력을 한눈에 조회합니다.',
+    tags: ['원국·대운표', '일진·택일', '24절기·변환'],
+    ctaLabel: '만세력 열기',
+    Icon: Calendar,
+  },
+  {
     mode: 'tojeong',
-    eyebrow: '02 · 한 해의 비결',
+    eyebrow: '03 · 한 해의 비결',
     title: '토정비결',
     hanja: '土亭秘訣',
     description:
@@ -65,7 +77,7 @@ const DISCIPLINE_CARDS: ReadonlyArray<DisciplineCardSpec> = [
   },
   {
     mode: 'iching',
-    eyebrow: '03 · 변화의 지혜',
+    eyebrow: '04 · 변화의 지혜',
     title: '주역점',
     hanja: '周易占',
     description:
@@ -113,7 +125,7 @@ export function UnifiedLandingHub({
   return (
     <section
       aria-label="청명각 통합 오프닝"
-      className="mx-auto flex min-h-[calc(100dvh-96px)] w-full max-w-5xl flex-col items-center justify-center px-4 py-7 text-center sm:px-6 sm:py-10"
+      className="mx-auto flex min-h-[calc(100dvh-96px)] w-full max-w-6xl flex-col items-center justify-center px-4 py-7 text-center sm:px-6 sm:py-10"
     >
       {/* Photorealistic Living Portrait with theme-adaptive lunar cameo backdrop */}
       <div className="relative flex items-center justify-center">
@@ -150,7 +162,7 @@ export function UnifiedLandingHub({
         </div>
 
         <KineticTypography
-          text="내 운명의 세 가지 거울, 청명각"
+          text="내 운명의 네 가지 거울, 청명각"
           as="h1"
           mode="word"
           highlightWords={['청명각']}
@@ -168,9 +180,9 @@ export function UnifiedLandingHub({
           </strong>
           가{' '}
           <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            정통사주 · 토정비결 · 주역점
+            정통사주 · 만세력 · 토정비결 · 주역점
           </span>
-          의 세 가지 고전 명리로 당신의 기질과 오늘의 흐름을 맑게 비춰드립니다.
+          의 네 가지 고전 명리로 당신의 기질과 오늘의 흐름을 맑게 비춰드립니다.
         </p>
 
         {/* Subtle Voice Experience Preview */}
@@ -276,11 +288,11 @@ export function UnifiedLandingHub({
         </div>
       </div>
 
-      {/* Apple Bento 3-Card Discipline Selector Grid */}
+      {/* Apple Bento 4-Card Discipline Selector Grid */}
       <div
-        className="mt-9 grid w-full grid-cols-1 gap-3.5 text-left md:grid-cols-3 sm:gap-4"
+        className="mt-9 grid w-full grid-cols-1 gap-3.5 text-left sm:grid-cols-2 lg:grid-cols-4 sm:gap-4"
         role="region"
-        aria-label="청명각 세 가지 명리 거울"
+        aria-label="청명각 네 가지 명리 거울"
       >
         {DISCIPLINE_CARDS.map((card, index) => {
           const Icon = card.Icon;
